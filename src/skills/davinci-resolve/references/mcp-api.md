@@ -1,0 +1,71 @@
+# MCP, официальный API и проверка
+
+## Выполнение
+
+`run_script` запускает Python с готовыми `resolve`, `project`; структурный ответ возвращается через `result`. В песочнице нет файловой системы. Прочитай `scripts/resolve_helpers.py` инструментом файловой системы и передай его текст вместе с нужным вызовом в `script` — не переключайся на unsafe только ради импорта:
+
+```python
+# <содержимое resolve_helpers.py>
+result = inventory(resolve, project)  # без ограничений длительности
+# Для явно выбранного пресета: inventory(resolve, project, minimum=6, maximum=20)
+```
+
+Не печатай все `GetClipProperty()` для сотен клипов: технические метаданные могут занять огромный ответ. Сохраняй полные отчёты в JSON, пользователю возвращай сводку и путь.
+
+Если MCP вернул `Transport closed`, это ошибка соединения, а не доказательство отсутствия API в Resolve. Локальный официальный API — допустимый запасной путь. На Windows в Resolve 21.1+ встроен `ResolvePython/ResolvePython.exe` внутри каталога установки: он уже знает `DaVinciResolveScript`. Уточни реальный каталог установки. Изолированный runtime не добавляет каталог скрипта в `sys.path`; CLI это учитывает.
+
+```powershell
+# $resolvePython — найденный ResolvePython.exe; $skill — абсолютный путь навыка.
+& $resolvePython "$skill/scripts/resolve_cli.py" audit --output "$out/inventory.json"
+& $resolvePython "$skill/scripts/resolve_cli.py" audit --preset "$skill/references/presets/stock.json" --output "$out/stock-audit.json"
+& $resolvePython "$skill/scripts/resolve_cli.py" backup --timeline-id '<ID из аудита>' --output "$out/before.drt"
+& $resolvePython "$skill/scripts/resolve_cli.py" duplicate --timeline-id '<ID из аудита>' --name '<новое имя>'
+```
+
+CLI не сохраняет проект автоматически. Резервные копии/аудиты пишутся в новые пути. Для внешнего Python смотри штатный `Developer/Scripting/README.md`: нужны 64-битный runtime, модуль и библиотека именно установленного Resolve. Не меняй глобальные переменные среды, если достаточно текущего процесса. Не подключайся обходным способом при явном запрете доступа.
+
+## Актуальные сигнатуры
+
+Источник истины: поставляемые с приложением `Developer/Scripting/DaVinciResolveScript.pyi`, `README.md` и `CHANGELOG.md`, либо их актуальная выдача MCP. На Windows обычно находятся под `%PROGRAMDATA%/Blackmagic Design/DaVinci Resolve/Support/Developer/Scripting`. Не копируй весь API в навык.
+
+Проверенный базовый набор в **Studio 21.2.0.6, 2026-11-29**:
+
+| Задача | API / проверка |
+|---|---|
+| Идентификация | `resolve.GetVersionString()`, `project.GetUniqueId()`, `timeline.GetUniqueId()` |
+| Аудит | `Timeline.GetSettings()`, `GetTrackCount`, `GetItemListInTrack`; `TimelineItem.GetDuration()` возвращает кадры |
+| Сохранение монтажа | `DuplicateTimeline(name)` и `Export(path, resolve.EXPORT_DRT, resolve.EXPORT_NONE)` |
+| Подрезка без пересборки | `SetLeftOffset(offset, subframePrecision=False, updateLinkedItems=True)` и `SetRightOffset(...)`, доступны с 21.1.2 |
+| Кадр по индексу | `TimelineItem.ExportFrame(frameOffset, options)`, индекс от начала элемента; доступен с 21.1.2, ROI/maxDimension расширены в 21.2 |
+| Цвет | `SetCDL({NodeIndex, Slope, Offset, Power, Saturation})`; `GetCDL(nodeIndex)` доступен с 21.2 |
+| Свойства | `GetProperties()/SetProperties(dict)`, `GetSpeed()/SetSpeed(dict)`; проверяй ключи в stub |
+
+`Timeline.ExportFrame` использует смещение от начала таймлайна, а не абсолютный record frame. `MediaPoolItem.ExportFrame` — от начала исходника. При `outputType='encodedString'` результат содержит base64: передай в средство показа изображения, не печатай данные в текст. Для файла проверь `success`, существование и размер, затем просмотри изображение.
+
+В живой проверке `SetCDL` с одним `Slope` вернул `False`; полный словарь с `NodeIndex`, `Slope`, `Offset`, `Power`, `Saturation` сработал. Передавай полный набор, даже если поля stub обозначены необязательными. Для изменения одной компоненты сначала прочитай и сохрани остальные.
+
+```python
+result = item.ExportFrame(25, {
+    "outputType": "file", "filePath": absolute_new_png_path, "maxDimension": 1280
+})
+```
+
+Не проверяй наличие метода одним `hasattr`: динамические proxy Resolve могут вернуть вызываемый объект для неподдерживаемого имени. Проверяй документацию и фактический результат на тестовых объектах.
+
+## Ограничения и восстановление
+
+- В проверенном Graph API нет документированных методов добавления обычной Color-ноды и настройки нативных порогов Motion Effects NR. `AddEffect` для OFX/Fusion не означает доступ к этим контролам. Если нового API нет, подготовь нативную ноду/пресет через UI и проверь результат. Не подменяй NR размытием.
+- `ApplyGradeFromDRX` может заменить существующий грейд. Не используй его как неявный append. Сверяй сигнатуру текущего stub, слои и режим применения; сохраняй исходный грейд.
+- MCP-таймаут не отменяет уже выполненные записи. Длинные операции дели на небольшие партии с readback; при сбое остановись и сохрани прогресс. `GrabAllStills` может продолжиться после таймаута — сначала проверь альбом.
+- В старом потоке seek → `GrabStill` захват мог опережать декодирование и давать прошлый кадр. Предпочитай индексный `ExportFrame`, проверяй содержимое; произвольная задержка не доказывает готовность viewer.
+
+## Воспроизводимые проверки
+
+```powershell
+python -B -m unittest discover -s "$skill/tests" -v
+# Найди ffmpeg отдельно. Создай новый тестовый файл, не пользовательский исходник.
+& $ffmpeg -hide_banner -loglevel error -f lavfi -i 'testsrc2=size=640x360:rate=25:duration=12' -an -c:v libx264 -pix_fmt yuv420p -threads 2 -n "$out/fixture.mp4"
+& $resolvePython "$skill/scripts/live_smoke.py" --media "$out/fixture.mp4" --output-dir "$out/live"
+```
+
+Живая проверка 21.2.0.6 прошла: 250 кадров при append диапазона `[0, 250)`, дублирование с восстановлением выбора, подрезка до 175 кадров с точным readback и сохранением исходного тестового клипа, CDL, индексный PNG, ненулевой DRT, удаление тестовых таймлайнов/бина и восстановление исходных таймлайна/страницы/папки. Аудит реального таймлайна также выполнен без записи. MCP в этой проверке был недоступен; вызовы выполнены официальным локальным API. Это не проверка всех вариантов ретайминга, всех FPS или визуального качества WB/NR.

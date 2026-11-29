@@ -1,0 +1,4 @@
+interface:
+  display_name: "DaVinci Resolve"
+  short_description: "Resolve workflows with verified API helpers"
+  default_prompt: "Use $davinci-resolve to inspect the current timeline and carry out the requested Resolve workflow."

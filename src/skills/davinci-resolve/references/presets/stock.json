@@ -1,0 +1,14 @@
+{
+  "name": "stock",
+  "description": "Optional footage preparation preset; user limits, not a marketplace specification.",
+  "minimum_seconds": 6,
+  "maximum_seconds": 20,
+  "inclusive": true,
+  "selection": {
+    "preserve_complete_action": true,
+    "pan": "Choose a smooth section within the duration limits; inspect both boundaries for jerks, abrupt cutoffs, focus and exposure changes.",
+    "insufficient_usable_footage": "Report for review; do not fabricate duration."
+  },
+  "color": "Natural white balance assessed per scene; preserve intentional lighting.",
+  "denoise": "Only where visible noise is confirmed in original-resolution footage."
+}
