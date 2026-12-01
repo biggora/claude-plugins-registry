@@ -1,11 +1,11 @@
 # ext_run: header
-"""Resolve side of the overlay-only composition (run through tools/ext_run.py --watchdog; resolve/project/json are injected).
+"""Resolve side of the overlay compositions (overlay-only, or stabilized when prep.json says mode=stab) (run through tools/ext_run.py --watchdog; resolve/project/json are injected).
 
     set STAB_JOB=path\\to\\job.json
     python -I tools\\ext_run.py --script library\\fusion\\phone_screen_overlay\\tools\\apply_overlay_only.py --timeout 400 --watchdog
 
 job.json: same fields as apply_stab_overlay.py (timeline, source_timeline, overlay_png, tools_dir, data_dir, clips[{name, prep}], export,
-delete_after) plus optional (job-wide, or per entry of clips) "apply_mode" ("Screen" default | "Normal"), "alpha_gain" (Normal only), "motion_blur" (bool), "shutter" (deg).
+delete_after) plus optional (job-wide, or per entry of clips) "apply_mode" ("Screen" default | "Normal"), "alpha_gain" (Normal only), "motion_blur" (bool), "shutter" (deg), "charge" ({"percent": 63, "time_minutes": null}: the PNG sequence is then the BASE layer and the percent is live).
 prep.json (written by stab_prepare.py --mode overlay-only): frames, mask, overlay (keys of the RAW tracked quad). The plate is not touched.
 Never starts Planar Tracker tracking from here: SetInput("TrackToEnd") crashed Resolve. Restores the user's timeline and page.
 """
@@ -17,6 +17,7 @@ sys.path.insert(0, JOB["tools_dir"])
 sys.path.insert(0, JOB["data_dir"])
 import resolve_session as rs  # noqa: E402
 import overlay_only as oo  # noqa: E402
+import stab_overlay as so  # noqa: E402
 
 CL = {c["name"]: c for c in JOB["clips"]}  # per-clip overrides: apply_mode, alpha_gain, motion_blur, shutter
 snap = rs.snapshot(resolve, project)
@@ -49,12 +50,15 @@ try:
         empty = names[-1]
         base = os.path.join(os.path.dirname(JOB["clips"][0]["prep"]), nm + "_base.comp")
         assert it.ExportFusionComp(base, len(names)), "export base comp " + nm
-        text = oo.make_comp_text(open(base, encoding="utf-8").read(), prep["overlay"],
-                                 JOB["overlay_png"].replace("/", "\\"), prep["mask"].replace("/", "\\"), frames,
-                                 apply_mode=CL[nm].get("apply_mode", JOB.get("apply_mode", "Screen")),
-                                 alpha_gain=CL[nm].get("alpha_gain", JOB.get("alpha_gain")),
-                                 motion_blur=bool(CL[nm].get("motion_blur", JOB.get("motion_blur"))),
-                                 shutter=CL[nm].get("shutter", JOB.get("shutter", 35.0)))
+        kw = dict(apply_mode=CL[nm].get("apply_mode", JOB.get("apply_mode", "Screen")), alpha_gain=CL[nm].get("alpha_gain", JOB.get("alpha_gain")),
+                  motion_blur=bool(CL[nm].get("motion_blur", JOB.get("motion_blur"))), shutter=CL[nm].get("shutter", JOB.get("shutter", 35.0)),
+                  charge=CL[nm].get("charge", JOB.get("charge")))
+        png, mask = JOB["overlay_png"].replace("/", "\\"), prep["mask"].replace("/", "\\")
+        base_text = open(base, encoding="utf-8").read()
+        if prep.get("mode") == "stab":   # camera shake is a defect of this clip (stab_prepare.py rule): plate corrected first
+            text = so.make_comp_text(base_text, prep["overlay"], prep["stab"], png, mask, frames, prep["zoom"], **kw)
+        else:
+            text = oo.make_comp_text(base_text, prep["overlay"], png, mask, frames, **kw)
         out = os.path.join(os.path.dirname(base), nm + ".comp")
         open(out, "w", encoding="utf-8").write(text)
         ok = bool(it.ImportFusionComp(out))

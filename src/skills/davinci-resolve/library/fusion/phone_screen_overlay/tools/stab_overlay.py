@@ -6,7 +6,12 @@ Graph:  MediaIn1 -> StabCP (CornerPositioner, 4 frame corners keyed per frame = 
 
 All keys are written per frame (linear). Pure functions, no Resolve import.
 """
+import os
 import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import charge_layer as cl  # noqa: E402
 try:
     import numpy as np
     import cv2
@@ -138,6 +143,17 @@ def _cp(name, paths, input_op, pos):
 """
 
 
+def _mb(cp_text, motion_blur, shutter, quality):
+    if not motion_blur:
+        return cp_text
+    head = "\t\tCornerPositioner1 = CornerPositioner {\n\t\t\tInputs = {\n"
+    extra = ("\t\t\t\tMotionBlur = Input { Value = 1, },\n\t\t\t\tQuality = Input { Value = %d, },\n"
+             "\t\t\t\tShutterAngle = Input { Value = %g, },\n" % (quality, shutter))
+    if head not in cp_text:
+        raise ValueError("CornerPositioner1 block layout changed")
+    return cp_text.replace(head, head + extra, 1)
+
+
 def _spline_keys(times, values):
     return ",\n".join("\t\t\t\t[%d] = { %.12g, Flags = { Linear = true } }" % (int(t), v) for t, v in zip(times, values))
 
@@ -175,26 +191,29 @@ KEY_SHIFT = 1  # measured: key for tracker frame k must sit at comp time k+1 (ot
 
 
 def make_comp_text(base_text, overlay_keys, stab_keys, overlay_first_frame, mask_png, frames, zoom,
-                   apply_mode="Screen", blend=None):
+                   apply_mode="Screen", blend=None, alpha_gain=None, motion_blur=False, shutter=35.0, mb_quality=4, charge=None):
     shift = KEY_SHIFT
     overlay_keys = {k: dict(v, t=[t + shift for t in v["t"]]) for k, v in overlay_keys.items()}
     stab_keys = {k: dict(v, t=[t + shift for t in v["t"]]) for k, v in stab_keys.items()}
     blend_line = "" if blend is None else "\t\t\t\tBlend = Input { Value = %s, },\n" % blend
+    if alpha_gain is not None:
+        blend_line += "\t\t\t\tGain = Input { Value = %g, },\n" % alpha_gain
     ov_paths, ov_names = _paths("OvPath", overlay_keys)
     st_paths, st_names = _paths("StPath", stab_keys)
     blocks = [
         _loader("Loader1", overlay_first_frame, 1, frames, frames - 1, 0, 110),
         _loader("MaskLd", mask_png, 0, 1, frames - 1, 1, 110),
+        (cl.make_blocks(charge["percent"], charge.get("time_minutes")) + cl._merge("OverlayMix", "Loader1", "ChargeStretched")) if charge else "",
         """\t\tMaskedOverlay = Merge {
 \t\t\tInputs = {
 \t\t\t\tBackground = Input { SourceOp = "MaskLd", Source = "Output", },
-\t\t\t\tForeground = Input { SourceOp = "Loader1", Source = "Output", },
+\t\t\t\tForeground = Input { SourceOp = "{FG}", Source = "Output", },
 \t\t\t\tOperator = Input { Value = FuID { "In" }, },
 \t\t\t\tPerformDepthMerge = Input { Value = 0, }
 \t\t\t},
 \t\t},
-""",
-        ov_paths, _cp("CornerPositioner1", ov_names, "MaskedOverlay", 220),
+""".replace("{FG}", "OverlayMix" if charge else "Loader1"),
+        ov_paths, _mb(_cp("CornerPositioner1", ov_names, "MaskedOverlay", 220), motion_blur, shutter, mb_quality),
         st_paths, _cp("StabCP", st_names, "MediaIn1", 220),
         f"""\t\tMerge1 = Merge {{
 \t\t\tCtrlWZoom = false,

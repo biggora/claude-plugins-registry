@@ -14,11 +14,15 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import stab_overlay as so  # noqa: E402
+import charge_layer as cl  # noqa: E402
 
 
 def make_comp_text(base_text, overlay_keys, overlay_first_frame, mask_png, frames, apply_mode="Screen", alpha_gain=None,
-                   motion_blur=False, shutter=35.0, mb_quality=4):
-    """overlay_keys: so.norm_keys(P, W, H) of the RAW tracked quad. apply_mode "Screen" keeps the glass reflections on top of the
+                   motion_blur=False, shutter=35.0, mb_quality=4, charge=None):
+    """charge: None = the PNG sequence at overlay_first_frame is a complete animation (old full layer); {"percent": 63, "time_minutes": None}
+    = overlay_first_frame is the BASE sequence (assets/charging_screen_anim.py --layer base) and the percent-dependent parts are live nodes
+    (charge_layer.py): ChargeSettings has the Percent slider, PctText/TimeText/ArcMask/BattMask follow it.
+    overlay_keys: so.norm_keys(P, W, H) of the RAW tracked quad. apply_mode "Screen" keeps the glass reflections on top of the
     graphic; "Normal" with alpha_gain < 1 (e.g. 0.9) lets part of the reflections through; Normal with alpha_gain None is opaque."""
     shift = so.KEY_SHIFT
     overlay_keys = {k: dict(v, t=[t + shift for t in v["t"]]) for k, v in overlay_keys.items()}
@@ -35,15 +39,16 @@ def make_comp_text(base_text, overlay_keys, overlay_first_frame, mask_png, frame
     blocks = [
         so._loader("Loader1", overlay_first_frame, 1, frames, frames - 1, 0, 110),
         so._loader("MaskLd", mask_png, 0, 1, frames - 1, 1, 110),
+        (cl.make_blocks(charge["percent"], charge.get("time_minutes")) + cl._merge("OverlayMix", "Loader1", "ChargeStretched")) if charge else "",
         """\t\tMaskedOverlay = Merge {
 \t\t\tInputs = {
 \t\t\t\tBackground = Input { SourceOp = "MaskLd", Source = "Output", },
-\t\t\t\tForeground = Input { SourceOp = "Loader1", Source = "Output", },
+\t\t\t\tForeground = Input { SourceOp = "{FG}", Source = "Output", },
 \t\t\t\tOperator = Input { Value = FuID { "In" }, },
 \t\t\t\tPerformDepthMerge = Input { Value = 0, }
 \t\t\t},
 \t\t},
-""",
+""".replace("{FG}", "OverlayMix" if charge else "Loader1"),
         ov_paths, cp,
         f"""\t\tMerge1 = Merge {{
 \t\t\tCtrlWZoom = false,
