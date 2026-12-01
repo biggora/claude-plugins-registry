@@ -1,0 +1,14 @@
+{
+  "note": "Phone lying on a rock, camera slowly moving; project SOLAR, clip XH2S2985 in SOLAR_STOCK_WB_NR (source frames 530..1029 = 500 frames at 25 fps).",
+  "clip": "F:/Videos/HV-SOLAR/XH2S2985.MOV",
+  "start_frame": 530,
+  "frame_count": 500,
+  "width": 1920,
+  "height": 1080,
+  "corners": {"TL": [328, 110], "TR": [718, 96], "BR": [721, 908], "BL": [289, 925]},
+  "anchor_offsets": {"TL": [0, 60], "TR": [0, 60]},
+  "insets": {"TL": [3.8, 8.2], "TR": [-4.0, 8.0], "BR": [0.0, 0.0], "BL": [0.0, 0.0]},
+  "smooth_sigma": 1.5,
+  "key_step": 2,
+  "overlay": {"width": 1208, "height": 2340, "out_size": "3840x2160", "frames": 500, "start_pct": 78, "end_pct": 80.4}
+}

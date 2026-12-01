@@ -10,5 +10,13 @@
     "insufficient_usable_footage": "Report for review; do not fabricate duration."
   },
   "color": "Natural white balance assessed per scene; preserve intentional lighting.",
-  "denoise": "Only where visible noise is confirmed in original-resolution footage."
+  "denoise": "Only where visible noise is confirmed in original-resolution footage.",
+  "cleanup": "Remove logos, brands and distracting objects when a verified method exists; otherwise report for review.",
+  "export": {
+    "resolve_render_preset": "STOCK",
+    "change_only": ["TargetDir", "CustomName"],
+    "name_template": "STOCK_%I_%R",
+    "audio": false,
+    "reference": "references/export.md"
+  }
 }

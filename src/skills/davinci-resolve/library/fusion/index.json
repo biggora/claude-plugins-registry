@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "compositions": [
+    {
+      "id": "phone_screen_overlay",
+      "version": "1.6.0",
+      "path": "phone_screen_overlay",
+      "title": "Animated graphic on a tracked phone/display screen",
+      "use_when": "a dark phone or display screen in a stock clip needs a custom animated screen (charging, notification, UI), camera moves smoothly, screen is flat and stays visible",
+      "status": "44 clips done with the old pipeline (hand-measured corners, no stabilization; STOCK render checked on XH2S2985 only). v2 tooling (edge-fit corners, rounded corners, independent QC, overlay-only default, stabilization only when the shake rule asks for it, motion blur matched to the plate) verified on XH2S2996 and XH2S2998; the other 42 clips are not redone yet",
+      "needs": [
+        "numpy+opencv+pycairo python (resolve-env)",
+        "ffmpeg",
+        "ResolvePython or run_script_unsafe"
+      ],
+      "data": "<user-dir>\\StockFusion\\phone_screen_overlay (ready .comp files, per-clip configs and keys, work log)"
+    }
+  ]
+}

@@ -59,6 +59,18 @@ result = item.ExportFrame(25, {
 - MCP-таймаут не отменяет уже выполненные записи. Длинные операции дели на небольшие партии с readback; при сбое остановись и сохрани прогресс. `GrabAllStills` может продолжиться после таймаута — сначала проверь альбом.
 - В старом потоке seek → `GrabStill` захват мог опережать декодирование и давать прошлый кадр. Предпочитай индексный `ExportFrame`, проверяй содержимое; произвольная задержка не доказывает готовность viewer.
 
+## Практические наблюдения (Studio 21.2.0.6, 2026-11-29)
+
+- Названия инструментов зависят от сессии. Здесь два MCP-сервера, `DaVinci_Resolve` и `DaVinci_Resolve_Studio`, оба подключены к одному запущенному Resolve. Бери один и не смешивай вызовы. Их `get_resolve_status` может сообщать более старую версию, чем `resolve.GetVersionString()`: ориентируйся на вторую.
+- Песочница `run_script` блокирует часть импортов (например, `traceback`) и не даёт `time`/`sleep`. Ошибки лови через `try/except` и возвращай `repr(e)` в `result`.
+- Fusion доступен из `run_script`: `item.AddFusionComp()`, `item.GetFusionCompByIndex(1)`, `comp.AddTool(id, -32768, -32768)`, `comp.FindTool('MediaIn1')`, `tool.ConnectInput('Input', other)`, `tool.SetInput(name, value)`, `tool.GetInputList()`. `GetFusionCompNameList()` и `GetAttrs()['COMPS_Name']` могут показывать разные имена композиции, обращайся по индексу.
+- **Модальные окна Resolve вешают MCP.** Пока на экране открыто окно («Open File» для Loader, «reset your trimming and extend settings?», «Are you sure you wish to do this?» при отмене рендера композиции), вызовы MCP не возвращаются 30 минут (`sent no response or progress for 1800s`), параметр `timeout` не помогает, `GetCurrentPage()` возвращает `None`. Перед и после операций с Loader и с трекерами делай `screenshot` через Computer Use и закрывай окно. Запросы после зависшего вызова могут ждать в очереди, пока он не завершится.
+- Не используй `hasattr` для объектов Fusion (`PyRemoteObject`): прокси возвращает `True` для любого имени. Смотри `dir()` и пробуй вызов.
+- `AddEffect('ofx', id)` создаёт эффект, `GetEffects()` OFX-эффекты не возвращает. Список доступных id: `resolve.GetEffectsList('video')`.
+- Параметры рендера: `Resolve.ExportRenderPreset(name, path)` создаёт папку `path` с XML внутри. `LoadRenderPreset` перезаписывает текущие настройки. Подробности и порядок экспорта: [export.md](export.md).
+- Свойства Media Pool-клипа (`Input Color Space` и другие) общие для всех таймлайнов. Меняй их только на тестовом клипе.
+- Объект `Effect` (OFX) не даёт доступа к параметрам. Для Fusion-инструментов параметры доступны через `GetInputList` и `SetInput`, но кнопки (анализ, рендер) из скрипта не срабатывают: см. [removal.md](removal.md).
+
 ## Воспроизводимые проверки
 
 ```powershell

@@ -1,0 +1,19 @@
+{
+  "rules": [
+    {
+      "id": "loader_reset_trimming",
+      "match": {"class": "Fusion::AppMsgDialog", "text_regex": "reset your trimming"},
+      "action": {"click": "Yes"}
+    },
+    {
+      "id": "cancel_current_render",
+      "match": {"class": "Fusion::AppMsgDialog", "text_regex": "cancel the current render"},
+      "action": {"click": "Yes"}
+    },
+    {
+      "id": "loader_open_file",
+      "match": {"class": "#32770", "title_regex": "^Open File$"},
+      "action": {"set_filename": "{OpenFilePath}", "fallback_click": "Cancel"}
+    }
+  ]
+}
