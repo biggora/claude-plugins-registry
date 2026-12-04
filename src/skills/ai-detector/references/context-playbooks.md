@@ -73,6 +73,12 @@ The same rule runs through every section: a style verdict is a reason to look cl
 - After authorized edits, check the exported text against the source for names, quantities, worked results, and links whose labels tell readers what to do. Check the listing's claims against the final work.
 - Use verifiable provenance to fill any publisher disclosure. Record a style impression with exact quotes and counterexamples. Revision and a smoother reading experience leave the original provenance intact.
 
+**When product listings and generated exports are in scope:**
+- Read the actual final description, help file and relevant preview captions. Packaging generators may append stock wording, tags or internal QA notes after the source copy was reviewed. A verdict on an earlier draft does not cover changed exports; name the versions/files reviewed.
+- Distinguish the text's intended medium from residue. A saved Markdown source is normal; raw Markdown pasted into an HTML-only field is a formatting error. Compare HTML/plain-text alternatives for preserved facts, including what is inside the buyer download and which preview assets are separate.
+- Short titles, tags, control labels and example captions rarely support an authorship verdict. Necessary repetition of field names is not generic prose. Quote any actual weak wording, then weigh it against specific, checkable product behavior.
+- A reader-impression review does not determine platform eligibility. If policy interpretation is requested, check its own sources and state its scope separately; neither a style score nor manual quality review settles that question. Do not invent a requirement to contact support or make an authorized assessment depend on an unsolicited external enquiry.
+
 **What not to do:**
 - Do not withhold payment or end the relationship on a detector score alone.
 - Do not assume undisclosed AI use is the same as dishonesty if the contract was silent.

@@ -67,6 +67,63 @@ ffmpeg -f gdigrab -framerate 30 -draw_mouse 1 ^
   recording.mp4 -y
 ```
 
+### Validate a Windows application recording
+
+Run a short probe before recording a whole demonstration. Inspect the saved frames, not only the live app screenshot.
+Check that the intended window, cursor, edited field, rendered result and relevant popups are actually captured.
+
+A Windows application window can have an odd width or height. H.264 with `yuv420p` needs even dimensions; pad rather
+than silently dropping part of the window:
+
+```bash
+ffmpeg -f gdigrab -framerate 25 -draw_mouse 1 -i title="My App" ^
+  -vf "pad=ceil(iw/2)*2:ceil(ih/2)*2" ^
+  -c:v libx264 -preset ultrafast -crf 18 -pix_fmt yuv420p probe.mp4 -y
+```
+
+In a Resolve recording, the native font dropdown was a separate window visible in computer-use screenshots but
+absent from the main-window GDI capture. Title capture still showed the selected font and updated output. If opening
+the dropdown itself must be shown, use an appropriate desktop region or another capture mode after verifying it in
+the probe. Do not draw a fake menu into an alleged recording of actual interaction.
+
+Keep the raw file, capture start time and action cues. Record offsets relative to capture start, then check them
+against actual frames: starting the process is not necessarily the first encoded frame. Cut idle intervals and label
+sped-up sections when timing could otherwise be misleading. Restore any application panels or selection changed
+solely to stage the recording.
+
+For a long Windows recording, FFmpeg can be stopped through its own stdin. Redirect its progress log to a file or
+consume it continuously; an unread stderr pipe can fill. Given a valid recording `cmd` and new output/log paths:
+
+```python
+with open(log_path, "wb") as log:
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=log)
+    # Perform the authorized demonstration; stop when the recording task finishes.
+    if proc.poll() is None:
+        proc.stdin.write(b"q\n")
+        proc.stdin.flush()
+    proc.wait(timeout=30)
+```
+
+Use a bounded capture lifetime and handle an early recorder failure. Keep the PID; do not terminate applications or
+unrelated FFmpeg jobs. Sending `q` requires stdin to remain enabled, so do not combine this pattern with `-nostdin`.
+
+When assembling an intentionally silent MP4, remove unintended audio and timecode/data streams if present. For
+example, a final video-only remux can use:
+
+```bash
+ffmpeg -i assembled.mp4 -map 0:v:0 -map_metadata -1 -c copy -write_tmcd 0 -movflags +faststart final.mp4
+```
+
+Verify codec, dimensions, FPS, duration, stream list and full decode of the saved result:
+
+```bash
+ffprobe -v error -show_entries format=duration,size:stream=codec_type,codec_name,width,height,r_frame_rate -of json final.mp4
+ffmpeg -v error -i final.mp4 -f null -
+```
+
+Inspect representative edits and playback of motion as well. A contact sheet samples frames, and successful decoding
+only proves that the file can be decoded; neither establishes that all claimed interactions were recorded.
+
 ### With audio (system sound)
 ```bash
 ffmpeg -f dshow -i audio="Stereo Mix" ^

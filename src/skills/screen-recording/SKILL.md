@@ -1,6 +1,6 @@
 ---
 name: screen-recording
-description: "Record the actual screen to video. Use this skill whenever a user asks to: \"record my screen\", \"capture my screen\", \"make a screen recording\", \"screencast\", \"record what's on screen\", \"capture desktop\", \"record a video of my screen\", \"take a video of my desktop\", \"screen capture to video\", or anything involving recording the actual display output to an MP4/video file. Also supports creating synthetic demo videos programmatically when no real screen capture is needed (product demos, animated presentations). Always trigger this skill for any screen recording, screen capture, or video creation task."
+description: "Record an actual desktop, application window or screen region to video, then trim or annotate the recording. Use for screen capture, screencasts and demonstrations of real application controls. Synthetic demo generation is a separate optional mode when requested; it does not demonstrate that a real interface or workflow works."
 ---
 
 > **Requires FFmpeg** for primary recording. Install: `choco install ffmpeg` (Windows), `brew install ffmpeg` (macOS), `apt install ffmpeg` (Linux). Python fallback available if FFmpeg is not installed (no audio/cursor).
@@ -137,6 +137,11 @@ ffmpeg -f gdigrab -framerate 30 -i title="My App" -c:v libx264 -preset ultrafast
 
 **macOS/Linux** — get window bounds, then record as region. See `references/ffmpeg-recording.md` for platform-specific window geometry detection.
 
+Before a long application demo, record and inspect a short probe. A window may have odd dimensions, and dropdowns
+may be separate windows omitted by title capture. See the Windows validation section in
+[references/ffmpeg-recording.md](references/ffmpeg-recording.md). Use the current documented computer-use tool for
+UI interactions; recording pixels through FFmpeg does not authorize another input-automation route.
+
 ### Audio capture
 
 Audio device names vary per system. Detect available devices:
@@ -163,6 +168,10 @@ else:
 - **Duration-based**: Use `-t SECONDS` in the FFmpeg command
 - **Manual stop**: Send `SIGINT` (Ctrl+C) to the FFmpeg process
 - **From Python**: `proc.send_signal(signal.SIGINT)` then `proc.wait()`
+
+On Windows, prefer sending `q` through the recorder's stdin when available, then wait for FFmpeg to finalize the MP4.
+Keep the recorder PID and log; stop only that recorder. Detailed example and final-file checks are in
+[references/ffmpeg-recording.md](references/ffmpeg-recording.md).
 
 ---
 

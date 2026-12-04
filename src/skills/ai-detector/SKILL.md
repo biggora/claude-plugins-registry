@@ -2,7 +2,7 @@
 name: ai-detector
 description: "Assess whether text was AI-written or would look AI-generated to an outside reader, using exact quotes, counter-evidence and calibrated limits, and humanize AI-sounding text on request so it reads like the writer while keeping every fact. Use for authorship questions, AI-detector scores, reviews of AI tells, and requests to humanize, de-AI or rewrite pasted text or files in the writer's voice, including 'это написал ChatGPT?', 'проверь текст на ИИ', 'видно ли, что написал ИИ?', 'сделай текст человечнее', 'убери признаки ИИ', 'перепиши, чтобы не звучало как нейросеть'. When explicitly asked to edit, improve naturalness while preserving facts and constraints. Do not use for plagiarism checks or promise detector evasion."
 metadata:
-  version: 1.3.0
+  version: 1.3.1
 ---
 
 # AI Detector
