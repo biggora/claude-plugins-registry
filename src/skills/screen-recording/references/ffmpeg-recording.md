@@ -86,6 +86,27 @@ absent from the main-window GDI capture. Title capture still showed the selected
 the dropdown itself must be shown, use an appropriate desktop region or another capture mode after verifying it in
 the probe. Do not draw a fake menu into an alleged recording of actual interaction.
 
+Also compare the saved capture with the live window at the current Windows DPI. In one 4K Resolve session,
+title capture contained a header/black area while desktop capture followed by 1920x1080 scaling worked.
+That is a tested fallback for that session, not a rule that title capture always fails. Coordinate units in
+computer-use screenshots may differ from physical recording pixels; derive crop bounds from the saved frames.
+
+### Keep UI tutorials observable
+
+- Record one meaningful scene at a time: initial state, action, committed value and visible result.
+  Keep interaction batches short enough to inspect partial success. On a timeout/runtime reset, read the current
+  app state before retrying; the recorder is a separate process and may still be capturing.
+- Stop your recorder during prolonged troubleshooting. Resume a new file and retain the capture start/cues
+  for each segment. Do not leave a long desktop recording running through unrelated account or browser work.
+- Stage a clean application view or crop the intended window/dialog so private project thumbnails, notifications,
+  unrelated apps and the taskbar do not enter the delivered tutorial. Preserve useful control names and cursor.
+- Check the start, action and end of every edited scene against the caption. Coarse timestamps can show an empty
+  Effects Library, a color before commitment, or a black viewer after playback passes the clip end.
+- A cut from a library card to an API-staged clip is valid editing, but does not demonstrate a successful drag.
+  Keep staging and omitted attempts in the edit manifest; do not describe an unrecorded gesture as observed.
+- After a late edit, update the final media metadata, hashes and affected frame/playback checks. Earlier contact
+  sheets describe their earlier export. Full decoding and representative motion playback remain separate checks.
+
 Keep the raw file, capture start time and action cues. Record offsets relative to capture start, then check them
 against actual frames: starting the process is not necessarily the first encoded frame. Cut idle intervals and label
 sped-up sections when timing could otherwise be misleading. Restore any application panels or selection changed
@@ -501,12 +522,15 @@ def record_screen(output="recording.mp4", duration=None, fps=30,
     cmd = build_ffmpeg_cmd(output, duration, fps, region, audio, window)
     stop_msg = f" for {duration}s" if duration else " (Ctrl+C to stop)"
     print(f"Recording{stop_msg} → {output}")
-    proc = subprocess.Popen(cmd, stderr=subprocess.PIPE)
-    try:
-        proc.wait()
-    except KeyboardInterrupt:
-        proc.send_signal(signal.SIGINT)
-        proc.wait()
+    log_path = f"{output}.ffmpeg.log"
+    with open(log_path, "wb") as log:
+        proc = subprocess.Popen(cmd, stdin=subprocess.PIPE,
+                                stdout=subprocess.DEVNULL, stderr=log)
+        print(f"Recorder PID: {proc.pid}; log: {log_path}")
+        try:
+            proc.wait()
+        except KeyboardInterrupt:
+            proc.communicate(input=b"q\n")
     size = os.path.getsize(output) if os.path.exists(output) else 0
     print(f"Saved: {output} ({size:,} bytes)")
     return output

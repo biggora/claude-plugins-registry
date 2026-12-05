@@ -22,7 +22,7 @@ Record the actual screen — full desktop, a specific region, or a named window 
 
 ### Record full screen for 30 seconds
 ```python
-import platform, subprocess, shutil, signal, os
+import platform, subprocess, shutil, os
 
 def record_screen(output="recording.mp4", duration=30, fps=30, audio=False):
     system = platform.system()
@@ -53,12 +53,15 @@ def record_screen(output="recording.mp4", duration=30, fps=30, audio=False):
     cmd += [output, "-y"]
 
     print(f"Recording → {output}")
-    proc = subprocess.Popen(cmd, stderr=subprocess.PIPE)
-    try:
-        proc.wait()
-    except KeyboardInterrupt:
-        proc.send_signal(signal.SIGINT)
-        proc.wait()
+    log_path = f"{output}.ffmpeg.log"
+    with open(log_path, "wb") as log:
+        proc = subprocess.Popen(cmd, stdin=subprocess.PIPE,
+                                stdout=subprocess.DEVNULL, stderr=log)
+        print(f"Recorder PID: {proc.pid}; log: {log_path}")
+        try:
+            proc.wait()
+        except KeyboardInterrupt:
+            proc.communicate(input=b"q\n")
     print(f"Saved: {output} ({os.path.getsize(output):,} bytes)")
     return output
 
@@ -141,6 +144,9 @@ Before a long application demo, record and inspect a short probe. A window may h
 may be separate windows omitted by title capture. See the Windows validation section in
 [references/ffmpeg-recording.md](references/ffmpeg-recording.md). Use the current documented computer-use tool for
 UI interactions; recording pixels through FFmpeg does not authorize another input-automation route.
+For UI tutorials, record short verified scenes and stop the recorder during prolonged interaction recovery.
+Check both the edited control and its visible result before moving to the next scene. DPI/capture differences,
+partial UI failures and edit boundaries are covered in the same Windows validation reference.
 
 ### Audio capture
 
@@ -231,6 +237,11 @@ For creating animated demo videos, product showcases, or presentations without r
 Read `references/programmatic-generation.md` for the full implementation guide.
 
 **Stack**: Pillow (frame drawing) → MoviePy (video assembly) → pyttsx3 (TTS narration)
+
+Narration is optional; the example TTS library does not override a user-selected voice provider.
+If narration is requested, verify a short generated audio file before preparing the full voice track.
+A provider access error is not successful synthesis. Finish independent editing; use a silent captioned version
+only when narration is optional or the user accepts it, and disclose the missing voice.
 
 ```bash
 pip install "moviepy>=2.0" pillow pyttsx3
