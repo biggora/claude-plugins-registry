@@ -1,7 +1,7 @@
 {
   "$schema": "./schema.json",
   "version": "1.0.1",
-  "updated": "2026-05-14",
+  "updated": "2026-12-06",
   "plugins": [
     {
       "name": "code-optimizer",
@@ -614,6 +614,21 @@
       "commands": [],
       "category": "workflow",
       "type": "plugin"
+    },
+    {
+      "name": "davinci-resolve",
+      "version": "1.0.0",
+      "description": "Automate DaVinci Resolve through its MCP and scripting API — timeline inspection, trimming, grading, white balance and noise checks, log conversion, Fusion overlays, object removal, and preset export",
+      "author": {
+        "name": "biggora",
+        "url": "https://github.com/biggora"
+      },
+      "repository": "https://github.com/biggora/claude-plugins-registry",
+      "keywords": ["davinci-resolve", "video-editing", "color-grading", "fusion", "mcp", "automation"],
+      "license": "MIT",
+      "commands": [],
+      "category": "other",
+      "type": "skill"
     }
   ]
 }

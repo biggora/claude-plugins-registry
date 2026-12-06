@@ -56,6 +56,7 @@ claude-plugins skills remove commafeed-api
 | `captcha` | workflow | Integrate CAPTCHA-solving services (2captcha, CapMonster) for authorized automation — reCAPTCHA v2/v3, hCaptcha, Turnstile, image grid via vision AI |
 | `codex-cli` | devops | Install, configure, and automate tasks using OpenAI Codex CLI — approval modes, sandbox policies, MCP servers, and CI integration |
 | `commafeed-api` | workflow | Manage CommaFeed RSS reader via REST API — subscriptions, categories, feeds, entries, and OPML import/export |
+| `davinci-resolve` | other | Automate DaVinci Resolve via MCP and scripting API — timelines, trims, grading, log conversion, Fusion overlays, object removal, and preset export |
 | `define-done` | workflow | Define implementation-ready goals, JTBD, scope, constraints, authority boundaries, release scenarios, and executable acceptance criteria |
 | `delegate-bounded-work` | workflow | Keep simple tasks single-agent, delegate bounded work with explicit contracts, and use independent fresh-context review when warranted |
 | `gemini-cli` | devops | Install, configure, and script with Gemini CLI — headless prompts, MCP servers, custom slash commands, extensions, and CI automation |
@@ -97,6 +98,7 @@ npx skills add https://github.com/biggora/claude-plugins-registry --skill brand-
 npx skills add https://github.com/biggora/claude-plugins-registry --skill captcha
 npx skills add https://github.com/biggora/claude-plugins-registry --skill codex-cli
 npx skills add https://github.com/biggora/claude-plugins-registry --skill commafeed-api
+npx skills add https://github.com/biggora/claude-plugins-registry --skill davinci-resolve
 npx skills add https://github.com/biggora/claude-plugins-registry --skill define-done
 npx skills add https://github.com/biggora/claude-plugins-registry --skill delegate-bounded-work
 npx skills add https://github.com/biggora/claude-plugins-registry --skill gemini-cli
