@@ -10,7 +10,7 @@
   },
   "outputs": {
     "fusion_composition": "Loader1 -> CornerPositioner1 (4 animated XYPath corners) -> Merge1 (Screen) over MediaIn1 -> MediaOut1",
-    "snapshot": "examples/xh2s2985.comp (one reference snapshot); all ready compositions: <user-dir>\\StockFusion\\phone_screen_overlay\\comps",
+    "snapshot": "examples/xh2s2985.comp (one reference snapshot); library index: ${DAVINCI_FUSION_LIBRARY}/INDEX.md",
     "fusion_composition_v2": "MediaIn1 -> StabCP (CornerPositioner, plate stabilization keyed from own track) -> Merge1 (Screen) <- CornerPositioner1 <- Merge(In)(MaskLd rounded corners, Loader1) ; Merge1 -> Transform1 (zoom) -> MediaOut1",
     "qc": "tools/qc_overlay.py: fit / track / output / shake (independent edge fit and shake metrics)",
     "fusion_composition_overlay_only": "MediaIn1 (untouched) -> Merge1 (Screen | Normal + Alpha Gain) <- CornerPositioner1 (raw tracked quad, optional MotionBlur/ShutterAngle) <- Merge(In)(MaskLd rounded corners, Loader1); default when the shake rule says no stabilization",
@@ -31,5 +31,5 @@
     "TimelineItem.Stabilize() acts after Fusion and there is no Fusion Stabilizer tool; plate stabilization is done with CornerPositioner keyed from our own track",
     "Planar Tracker buttons (SetInput TrackToEnd) from a script crashed Resolve; track by clicking in the Fusion page"
   ],
-  "data_dir": "<user-dir>\\StockFusion\\phone_screen_overlay"
+  "data_dir": "${DAVINCI_FUSION_LIBRARY}/phone_screen_overlay"
 }

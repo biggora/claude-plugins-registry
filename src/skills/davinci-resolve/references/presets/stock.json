@@ -6,8 +6,8 @@
   "inclusive": true,
   "selection": {
     "preserve_complete_action": true,
-    "pan": "Choose a smooth section within the duration limits; inspect both boundaries for jerks, abrupt cutoffs, focus and exposure changes.",
-    "insufficient_usable_footage": "Report for review; do not fabricate duration."
+    "pan": "For continuous pans, select steady one-way motion, excluding holds, acceleration, braking and recoil. Verify adjacent frames in the rendered file.",
+    "insufficient_usable_footage": "If retiming is authorized, stretch only usable motion and verify interpolation. Otherwise report insufficient footage."
   },
   "color": "Natural white balance assessed per scene; preserve intentional lighting.",
   "denoise": "Only where visible noise is confirmed in original-resolution footage.",

@@ -2,7 +2,7 @@
 
 Batch tool of the phone_screen_overlay skill (written 1 Dec 2026 for the 42-clip rerun). Paths come from the environment:
   V3_WORK        work folder for per-clip files (default: ./work)
-  STOCKFUSION    folder with names.json and clips/NAME.json of the old pipeline (default: %USERPROFILE%\\StockFusion\\phone_screen_overlay)
+  DAVINCI_FUSION_LIBRARY    library root for phone_screen_overlay input data (legacy input fallback: STOCKFUSION)
   OVERLAY_TOOLS  the skill's phone_screen_overlay\\tools folder (default: the parent of this file)
 Order: batch_fit_corners.py -> track_homography.py (ring 2000, and ring -45 as NAME_cfgP.json -> NAME_trackP.json, 3-4 in parallel)
        -> prepare_clip.py NAME (qc of both tracks, selection, keys, mask, shutter) -> select_tracks.py -> review_sheet.py (visual check)
@@ -12,7 +12,8 @@ import os as _os
 _HERE = _os.path.dirname(_os.path.abspath(__file__))
 TOOLS = _os.environ.get("OVERLAY_TOOLS", _os.path.dirname(_HERE))
 V = _os.environ.get("V3_WORK", _os.path.join(_os.getcwd(), "work"))
-SF = _os.environ.get("STOCKFUSION", _os.path.join(_os.path.expanduser("~"), "StockFusion", "phone_screen_overlay"))
+root = _os.environ.get("DAVINCI_FUSION_LIBRARY")
+SF = _os.path.join(root, "phone_screen_overlay") if root else _os.environ["STOCKFUSION"]
 import sys, json, os
 sys.path.insert(0, TOOLS)
 import numpy as np, cv2

@@ -13,7 +13,7 @@
         "ffmpeg",
         "ResolvePython or run_script_unsafe"
       ],
-      "data": "<user-dir>\\StockFusion\\phone_screen_overlay (ready .comp files, per-clip configs and keys, work log)"
+      "data": "${DAVINCI_FUSION_LIBRARY}/INDEX.md (look up existing projects, clips and reusable pages first)"
     }
   ]
 }

@@ -1,6 +1,6 @@
 ---
 name: davinci-resolve
-description: "Work in DaVinci Resolve through its MCP and official scripting API: inspect timelines, trim clips, manage grades, assess white balance and noise, convert log footage, capture frames, remove logos or objects where possible, and export with the saved STOCK render preset. Use for Resolve automation and troubleshooting; optionally apply the stock footage preset when requested."
+description: "Work in DaVinci Resolve through MCP and the scripting API. Audit timelines and exports, trim clips, verify pan motion, grade footage, clean up logos, track screens, reuse Fusion compositions and video mockups, and export via STOCK. Apply stock limits only for stock footage tasks."
 ---
 
 # DaVinci Resolve
@@ -10,11 +10,11 @@ description: "Work in DaVinci Resolve through its MCP and official scripting API
 Сначала прочитай правила текущего проекта о доступе к общему Resolve. Если разрешены только защищённые
 команды проекта, используй их и для статуса, и для диагностики; прямой MCP/Python из этого навыка не является
 обходом. Для разработки продаваемых `.setting`/DRFX и наборов используй доступный навык `fusion-product`,
-для промо/урока — `fusion-listing`; правила готовых композиций конкретного клипа в StockFusion относятся к другому результату.
+для промо/урока — `fusion-listing`; правила хранения готовых композиций конкретного клипа относятся к другому результату.
 
 ## Подключение и выбор инструментов
 
-1. Найди инструменты Resolve. Их имена зависят от сессии: например, два сервера `DaVinci_Resolve` и `DaVinci_Resolve_Studio` смотрят в один запущенный Resolve. Выбери один. Проверь `get_resolve_status`, затем `get_whats_new` и актуальные сигнатуры через `search_scripting_api` / `get_scripting_api`. Версия в описании инструмента может отставать от установленной.
+1. Найди инструменты Resolve. Их имена зависят от сессии: например, два сервера `DaVinci_Resolve` и `DaVinci_Resolve_Studio` смотрят в один запущенный Resolve. Выбери один. Проверь `get_resolve_status`, затем `get_whats_new` с параметром `since` (версия или дата) и актуальные сигнатуры через `search_scripting_api` / `get_scripting_api`. Версия в описании инструмента может отставать от установленной.
 2. Прочитай имя и ID проекта/таймлайна, FPS и состав дорожек. Для аудита используй `scripts/resolve_helpers.py::inventory`: он ничего не изменяет и запрашивает только нужные свойства.
 3. Предпочитай `run_script` с внедрёнными `resolve` и `project`. `run_script_unsafe` нужен только для реального доступа к файлам/процессам. Передавай код помощника в обычный `run_script`, если файловый доступ внутри Resolve не нужен.
 4. Если MCP недоступен, используй официальный локальный Python API: [references/mcp-api.md](references/mcp-api.md), соблюдая разрешённые способы доступа в AGENTS.md текущего проекта. Computer use применяй для визуальной оценки или действия, отсутствующего в проверенном API (выбор объекта в Magic Mask, запуск трекеров и анализа, кнопки палитр). Используй документированный интерфейс текущего инструмента: не предполагай наличие `request_access` или `open_application` в каждом клиенте. На Windows выбирай точное окно Resolve из инвентаризации, а не произвольную установленную версию. Перед работой запомни страницу и таймлайн, после работы верни их. Не считай отсутствие удобного MCP-инструмента отсутствием метода в `run_script`.
@@ -43,19 +43,22 @@ description: "Work in DaVinci Resolve through its MCP and official scripting API
 - Для монтажа и помощника `trim_item` прочитай [references/editing.md](references/editing.md). Он подрезает один простой клип внутрь существующих границ, сохраняя расположение остальных; это не универсальный монтажный движок.
 - Для WB, грейдов и шумоподавления прочитай [references/color-noise.md](references/color-noise.md). Числовая оценка или контактный лист помогают отбору, но не заменяют просмотр движения и текстур.
 - Для экспорта прочитай [references/export.md](references/export.md): пресет Resolve **STOCK** уже содержит кодек, размер, качество и выключенный звук. Меняй в нём только папку и имя файла.
-- Для удаления логотипов, брендов и посторонних объектов прочитай [references/removal.md](references/removal.md). Для статичной камеры работает клон-патч в Fusion с защитой актёра по яркости (проверено). В Resolve есть трекеры Fusion (Tracker, Planar, Surface, Camera, Magic Mask) для движущейся камеры, но запустить трекинг из скрипта не удалось: его запускают вручную в интерфейсе, остальное делается скриптом. Подробности и проверенные границы в файле.
-- Код и правила для композиций Fusion лежат в [library/fusion/README.md](library/fusion/README.md) (каталог `index.json`). **Готовые композиции и данные по клипам (`.comp`, углы, ключи, журнал сделанного) хранятся в пользовательской папке `<user-dir>\StockFusion`** (у этого пользователя `C:\Users\biggora\StockFusion`, каталог `index.json` и `README.md` в ней): сначала посмотри туда, нет ли уже готовой композиции для клипа, и результаты новой работы клади туда же, а не в навык. Для наложения анимированной графики на экран телефона или другую плоскость с трекингом используй `phone_screen_overlay`; история проверки и неудачные пути в [references/fusion-overlay.md](references/fusion-overlay.md) (встроенные трекеры Fusion не запускаются из скрипта и по кликам Computer Use, окна Loader вешают MCP на 30 минут). Новые композиции добавляй в библиотеку по правилам из её README.
+- Для [удаления логотипов и объектов](references/removal.md) на неподвижной камере проверен клон-патч с защитой актёра, на движущейся — трекинг OpenCV и анимированные маски Fusion. Проверь границы при 100% и при воспроизведении.
+- **Fusion. Перед созданием любой композиции** определи корень библиотеки по переменной окружения `DAVINCI_FUSION_LIBRARY` и прочитай `INDEX.md` в её корне. Найди по описанию, эффекту и клипу готовые `.comp`, `.setting`, графику и трекинг. Проверь файлы и зависимости. Если каталог неполон, проверь и сами папки. Переиспользуй или адаптируй подходящий вариант. Создавай заново только недостающее.
+- **Сохраняй все готовые композиции** в этой библиотеке по проектам вместе с зависимостями и исходниками. При добавлении или изменении обнови запись в `INDEX.md`, проверь ссылки и сообщи пользователю путь. Порядок поиска, сохранения и работы с переменной описан в [library/fusion/README.md](library/fusion/README.md).
+- Для поиска видео с пустым экраном, ведения `_MOCKUPS` и переноса библиотек см. [мокапы и перенос](library/fusion/README.md#mockups). Новым папкам давай английские имена ASCII без пробелов.
+- Для [замены экранов](references/fusion-overlay.md) различай тёмное стекло, белый экран с метками и хромакей. Для трекинга плоскости проверь применимость `phone_screen_overlay`.
 - Для стоковой задачи подключи [references/presets/stock.md](references/presets/stock.md) и её JSON. В остальных задачах нет обязательного диапазона длительности.
 - Верни краткий отчёт: что проверено/изменено, где рабочая версия и резервная копия, как проверен результат и какие случаи требуют решения пользователя. Не объявляй материал готовым к публикации по одной лишь длительности.
 
 ## Порядок для стоковой партии
 
-Выполняй по одному клипу с проверкой и отчётом по каждому этапу. Этапы без нужды пропускай.
+Выполняй запрошенные этапы с проверкой каждого плана. При аудите готовности сверь [Media Pool, таймлайны и файлы](references/export.md). Различай подготовку, контрольный рендер и финальную поставку.
 
 1. Аудит таймлайна: длительности, FPS, Input Color Space, наличие эффектов и Fusion (`inventory`). Ничего не меняет.
 2. Рабочая копия таймлайна (`duplicate_timeline`) и резервная копия DRT. Рабочий таймлайн не трогай.
-3. Обрезка до 6–20 с (`trim_item` или `SetRightOffset`/`SetLeftOffset`, см. [editing.md](references/editing.md)), участок выбирай по кадрам.
-4. Лог → Rec.709, если материал в логе ([color-noise.md](references/color-noise.md)). Если клипы уже в Rec.709, не трогай.
+3. Выбор пригодного действия в диапазоне 6–20 с без подгонки под одну длину. Для [непрерывной панорамы](references/editing.md#pan) проверь начало, конец и направление во всём ролике. Замедление применяй, когда оно разрешено.
+4. Лог → Rec.709, если материал в логе ([color-noise.md](references/color-noise.md)). Для Rec.709 пропусти повторное преобразование пространства. Экспозицию и WB оцени отдельно.
 5. Баланс белого и шумоподавление по подтверждённой необходимости.
 6. Удаление объектов ([removal.md](references/removal.md)), если они есть и способ согласован.
 7. Экспорт пресетом STOCK ([export.md](references/export.md)) и проверка файла.
@@ -65,6 +68,7 @@ description: "Work in DaVinci Resolve through its MCP and official scripting API
 
 - `scripts/resolve_helpers.py`: аудит, структурная проверка дубликата, DRT, подрезка с проверкой состояния. Без файловых операций и подключения при импорте.
 - `scripts/resolve_cli.py`: локальные команды `audit`, `duplicate`, `backup`; аудит без пресета не навязывает ограничений.
+- [scripts/check_pan.py](scripts/check_pan.py) измеряет движение на соседних кадрах видео вне Resolve. Применение и границы метода — [editing.md](references/editing.md#pan).
 - `scripts/live_smoke.py`: воспроизводимая проверка записи на отдельном тестовом видео с удалением только собственных тестовых объектов. Требует 25 fps таймлайн и тестовый исходник; не меняет настройки проекта.
 - `tests/test_resolve_helpers.py`: граничные длительности, дробные FPS и остановка небезопасных/устаревших запросов до записи.
 
