@@ -16,6 +16,7 @@ JOB = json.load(open(os.environ["STAB_JOB"], encoding="utf-8"))
 sys.path.insert(0, JOB["tools_dir"])
 sys.path.insert(0, JOB["data_dir"])
 import resolve_session as rs  # noqa: E402
+from apply_overlay import export_base, import_overlay, pin_loader_range  # noqa: E402
 import overlay_only as oo  # noqa: E402
 import stab_overlay as so  # noqa: E402
 
@@ -27,9 +28,8 @@ src_tl = tls[JOB["source_timeline"]]
 pool = project.GetMediaPool()
 TN = JOB["timeline"]
 if TN in tls:
-    if orig.GetName() == TN:
-        project.SetCurrentTimeline(src_tl)
-    pool.DeleteTimelines([tls[TN]])
+    raise RuntimeError("Choose an unused timeline name")
+tl = None
 res = {}
 try:
     ranges, preps = [], {}
@@ -40,16 +40,14 @@ try:
         s0 = it.GetSourceStartFrame()
         ranges.append({"mediaPoolItem": it.GetMediaPoolItem(), "startFrame": s0, "endFrame": s0 + prep["frames"]})
     tl = pool.CreateTimelineFromClips(TN, ranges)
-    project.SetCurrentTimeline(tl)
+    if not tl or not project.SetCurrentTimeline(tl):
+        raise RuntimeError("Could not select the new timeline")
     for it in tl.GetItemListInTrack("video", 1):
         nm = it.GetName()[:8]
         prep = preps[nm]
         frames = prep["frames"]
-        it.AddFusionComp()
-        names = it.GetFusionCompNameList()
-        empty = names[-1]
         base = os.path.join(os.path.dirname(JOB["clips"][0]["prep"]), nm + "_base.comp")
-        assert it.ExportFusionComp(base, len(names)), "export base comp " + nm
+        export_base(it, base)
         kw = dict(apply_mode=CL[nm].get("apply_mode", JOB.get("apply_mode", "Screen")), alpha_gain=CL[nm].get("alpha_gain", JOB.get("alpha_gain")),
                   motion_blur=bool(CL[nm].get("motion_blur", JOB.get("motion_blur"))), shutter=CL[nm].get("shutter", JOB.get("shutter", 35.0)),
                   charge=CL[nm].get("charge", JOB.get("charge")))
@@ -61,19 +59,18 @@ try:
             text = oo.make_comp_text(base_text, prep["overlay"], png, mask, frames, **kw)
         out = os.path.join(os.path.dirname(base), nm + ".comp")
         open(out, "w", encoding="utf-8").write(text)
-        ok = bool(it.ImportFusionComp(out))
-        it.DeleteFusionCompByName(empty)
-        fc = it.GetFusionCompByIndex(1)
-        pin = all(fc.FindTool(n).SetInput("GlobalIn", 0) and fc.FindTool(n).SetInput("GlobalOut", frames - 1) for n in ("Loader1", "MaskLd"))
-        ld = fc.FindTool("Loader1")
-        pin = bool(ld.SetInput("ClipTimeStart", 0) and ld.SetInput("ClipTimeEnd", frames - 1) and pin)
-        res[nm] = {"imported": ok, "pinned": pin, "comp": out}
+        fc = import_overlay(it, out)
+        pin = pin_loader_range(it, frames, fc, mask=True)
+        res[nm] = {"imported": True, "pinned": pin, "comp": out}
         if JOB.get("export"):
             p = rs.export_frames(it, JOB["export"]["offsets"], JOB["export"]["dir"], max_dimension=1920, prefix=nm)
             res[nm]["exported"] = sum(1 for v in p.values() if v)
 finally:
-    project.SetCurrentTimeline(orig)
-    if JOB.get("delete_after"):
-        pool.DeleteTimelines([t for t in (project.GetTimelineByIndex(i) for i in range(1, project.GetTimelineCount() + 1)) if t.GetName() == TN])
-    res["restore"] = rs.restore(resolve, project, snap)
+    restored = bool(project.SetCurrentTimeline(orig))
+    if JOB.get("delete_after") and tl:
+        pool.DeleteTimelines([tl])
+    # These scripts never render. Leave the user's render preset and queue alone.
+    if snap["page"] and resolve.GetCurrentPage() != snap["page"]:
+        resolve.OpenPage(snap["page"])
+    res["restore"] = {"timeline": restored, "page_now": resolve.GetCurrentPage()}
 print(json.dumps(res))

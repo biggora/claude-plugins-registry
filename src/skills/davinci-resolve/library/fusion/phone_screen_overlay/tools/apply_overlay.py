@@ -6,7 +6,7 @@ composition exported from the target item itself (that keeps the item's MediaIn 
 
     1. item.AddFusionComp()  ->  item.ExportFusionComp(base.comp)   (an empty comp: MediaIn1 -> MediaOut1)
     2. inject Loader1 / CornerPositioner1 / 4 XYPath (+ X/Y BezierSpline keys) / Merge1 and rewire MediaOut1
-    3. item.ImportFusionComp(out.comp); the empty base comp is deleted
+    3. import the overlay on a clean item and verify the resulting graph before setting loader ranges
 
 Run it with ResolvePython (external scripting, can be killed on a timeout) or paste its functions into
 run_script_unsafe. Pure Python, no numpy needed:
@@ -127,6 +127,40 @@ def make_comp_text(base_text, keys, overlay_first_frame, frames, apply_mode="Scr
     return text
 
 
+def export_base(item, path):
+    if item.GetFusionCompCount() != 0:
+        raise RuntimeError("Use a clean item. Preserve existing compositions separately.")
+    if not item.AddFusionComp() or item.GetFusionCompCount() != 1 or not item.ExportFusionComp(path, 1):
+        raise RuntimeError("Could not export a single base composition")
+
+
+def import_overlay(item, path):
+    # Resolve can replace the base in place, keeping its name. Never delete by the previous name.
+    if item.GetFusionCompCount() != 1 or not item.ImportFusionComp(path):
+        raise RuntimeError("Check the base and import result before retrying")
+    return select_imported_overlay(item)
+
+
+def select_imported_overlay(item):
+    names = item.GetFusionCompNameList()
+    if not names or len(names) not in (1, 2) or len(set(names)) != len(names):
+        raise RuntimeError("Unexpected composition list after import")
+    matches = []
+    for name in names:
+        comp = item.GetFusionCompByName(name)
+        if comp and comp.FindTool("Loader1") and comp.FindTool("Merge1"):
+            matches.append(name)
+    if len(matches) != 1:
+        raise RuntimeError("Could not identify a unique imported overlay")
+    # In 21.2.1 the viewer switches correctly, but Load can return the other graph.
+    if not item.LoadFusionCompByName(matches[0]):
+        raise RuntimeError("Could not activate imported overlay")
+    comp = item.GetFusionCompByName(matches[0])
+    if not comp or not comp.FindTool("Loader1") or not comp.FindTool("Merge1"):
+        raise RuntimeError("Could not verify imported overlay after activation")
+    return comp
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--timeline", required=True)
@@ -146,31 +180,41 @@ def main():
     os.makedirs(a.workdir, exist_ok=True)
     base_path = os.path.join(a.workdir, "base.comp")
     out_path = os.path.join(a.workdir, "overlay.comp")
-    empty = item.AddFusionComp()
-    names = item.GetFusionCompNameList()
-    empty_name = names[-1]
-    if not item.ExportFusionComp(base_path, len(names)):
-        raise RuntimeError("could not export the base composition")
+    export_base(item, base_path)
     keys = json.load(open(a.keys))
     text = make_comp_text(open(base_path, encoding="utf-8").read(), keys, a.overlay, a.frames, a.apply_mode)
     open(out_path, "w", encoding="utf-8").write(text)
-    comp = item.ImportFusionComp(out_path)
-    item.DeleteFusionCompByName(empty_name)
-    fixed = pin_loader_range(item, a.frames)
+    comp = import_overlay(item, out_path)
+    fixed = pin_loader_range(item, a.frames, comp)
     print(json.dumps({"imported": bool(comp), "loader_range_pinned": fixed, "comps": item.GetFusionCompNameList(), "out": out_path}))
 
 
-def pin_loader_range(item, frames):
+def pin_loader_range(item, frames, comp=None, *, mask=False):
     """After ImportFusionComp Resolve stretches Loader1.GlobalIn/GlobalOut to the whole source range of the clip
     (for a clip used from source frame 350 that is -350..849), so the PNG sequence plays offset by the source start
     frame and loops. Pin it back to 0..frames-1. Verified: Loader1.SetInput('GlobalIn', 0) works on an imported comp."""
-    comp = item.GetFusionCompByIndex(1)
-    ld = comp.FindTool("Loader1")
-    ok = ld.SetInput("GlobalIn", 0) and ld.SetInput("GlobalOut", frames - 1)
-    # For an item shorter than the sequence Resolve also sets Loader1.ClipTimeStart to (sequence length - item length)
-    # (clip of 300 frames -> 200), so the animation would start in the middle: reset the clip time as well.
-    ok = ld.SetInput("ClipTimeStart", 0) and ld.SetInput("ClipTimeEnd", frames - 1) and ok
-    return bool(ok)
+    if comp is None:
+        if item.GetFusionCompCount() != 1:
+            raise RuntimeError("Specify the imported composition")
+        comp = item.GetFusionCompByIndex(1)
+    # Studio 21.2.1 can move GlobalOut by one frame when ClipTimeStart is written.
+    # Set GlobalOut last and read back the final state. A still mask has no sequence trim.
+    last = frames - 1
+    for name in (("Loader1", "MaskLd") if mask else ("Loader1",)):
+        ld = comp.FindTool(name)
+        if not ld:
+            raise RuntimeError(f"Missing {name}")
+        values = {"GlobalIn": 0}
+        if name == "Loader1":
+            values.update(ClipTimeStart=0, ClipTimeEnd=last)
+        values["GlobalOut"] = last
+        for key, value in values.items():
+            if not ld.SetInput(key, value):
+                raise RuntimeError(f"Could not set {name}.{key}")
+        actual = {key: ld.GetInput(key) for key in values}
+        if actual != values:
+            raise RuntimeError(f"{name} range mismatch: expected {values}, got {actual}")
+    return True
 
 
 if __name__ == "__main__":
