@@ -54,18 +54,54 @@ def item_state(item):
 
 
 def inventory(resolve, project, minimum=None, maximum=None, include_paths=False):
-    """Read all tracks; classify video durations only when limits are supplied."""
-    timeline = current_timeline(project)
+    """Read all tracks of the current timeline only."""
+    return _timeline_inventory(resolve, project, current_timeline(project),
+                               minimum, maximum, include_paths, include_enabled=False)
+
+
+def project_inventory(resolve, project, minimum=None, maximum=None, include_paths=False):
+    """List timeline usages and Media Pool entries without switching timelines."""
+    if project is None:
+        raise RuntimeError("No project is open")
+    timelines = []
+    for index in range(1, project.GetTimelineCount() + 1):
+        timeline = project.GetTimelineByIndex(index)
+        if timeline is None:
+            raise RuntimeError(f"Cannot read timeline {index}")
+        timelines.append(_timeline_inventory(resolve, project, timeline,
+                                             minimum, maximum, include_paths, include_enabled=True))
+    pool = []
+    folders = [project.GetMediaPool().GetRootFolder()]
+    while folders:
+        folder = folders.pop()
+        folders.extend(folder.GetSubFolderList())
+        for media in folder.GetClipList():
+            entry = {"media_id": media.GetUniqueId(), "name": media.GetName()}
+            if include_paths:
+                entry["path"] = media.GetClipProperty("File Path")
+            pool.append(entry)
+    return {"schema": 1, "project": project.GetName(), "project_id": project.GetUniqueId(),
+            "timelines": timelines, "pool": pool}
+
+
+def _timeline_inventory(resolve, project, timeline, minimum, maximum, include_paths, include_enabled):
     fps = frame_rate(timeline.GetSettings()["timelineFrameRate"])
     # Validate limits even when the timeline is empty.
     duration_status(0, fps, minimum, maximum)
     rows = []
     for kind in ("video", "audio", "subtitle"):
         for track in range(1, timeline.GetTrackCount(kind) + 1):
-            for item in timeline.GetItemListInTrack(kind, track) or []:
+            items = timeline.GetItemListInTrack(kind, track)
+            if include_enabled and items is None:
+                raise RuntimeError(f"Cannot read {timeline.GetName()} {kind} track {track}")
+            if include_enabled and kind == "video":
+                enabled = timeline.GetIsTrackEnabled(kind, track)
+            for item in items or []:
                 row = item_state(item)
                 row.update(track_type=kind, track=track)
                 if kind == "video" and row["type"] == "video":
+                    if include_enabled:
+                        row.update(track_enabled=enabled, clip_enabled=item.GetClipEnabled())
                     row.update(duration_status(row["duration"], fps, minimum, maximum))
                     row.update(source_start_frame=item.GetSourceStartFrame(),
                                source_end_frame=item.GetSourceEndFrame(),

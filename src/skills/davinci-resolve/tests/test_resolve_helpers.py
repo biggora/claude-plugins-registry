@@ -8,7 +8,7 @@ from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from resolve_helpers import (current_timeline, duplicate_timeline, duration_status,
-                             frame_rate, item_state, trim_item)
+                             frame_rate, inventory, item_state, project_inventory, trim_item)
 
 
 class DurationTests(unittest.TestCase):
@@ -32,6 +32,47 @@ class DurationTests(unittest.TestCase):
         for args in ((1, 0), (1, -25), (1, 25, 20, 6), (1, 25, -1, 20), (-1, 25)):
             with self.subTest(args=args), self.assertRaises(ValueError):
                 duration_status(*args)
+
+
+class ProjectAuditTests(unittest.TestCase):
+    def test_nested_bin_and_other_timeline_without_switching(self):
+        project = Mock()
+        root = project.GetMediaPool.return_value.GetRootFolder.return_value
+        child = Mock()
+        root.GetSubFolderList.return_value = [child]
+        child.GetSubFolderList.return_value = []
+        timelines = [Mock(), Mock()]
+        project.GetTimelineCount.return_value = 2
+        project.GetTimelineByIndex.side_effect = lambda i: timelines[i - 1]
+        project.GetCurrentTimeline.return_value = timelines[0]
+        for folder, tl, rate in zip((root, child), timelines, (25, 50)):
+            media, item = Mock(), Mock()
+            folder.GetClipList.return_value = [media]
+            media.GetUniqueId.return_value = str(rate)
+            media.GetClipProperty.side_effect = {"File Path": f"{rate}/same.mov", "FPS": rate}.get
+            tl.GetSettings.return_value = {"timelineFrameRate": rate}
+            tl.GetTrackCount.side_effect = lambda kind: int(kind == "video")
+            tl.GetItemListInTrack.return_value = [item]
+            tl.GetIsTrackEnabled.return_value = rate == 25
+            item.GetClipEnabled.return_value = rate == 50
+            item.GetMediaPoolItem.return_value = media
+            item.GetType.return_value = "video"
+            item.GetDuration.return_value = 150
+        self.assertEqual(len(inventory(Mock(), project)["items"]), 1)
+        report = project_inventory(Mock(), project, minimum=6, include_paths=True)
+        self.assertEqual([m["path"] for m in report["pool"]], ["25/same.mov", "50/same.mov"])
+        rows = [t["items"][0] for t in report["timelines"]]
+        self.assertEqual([(r["media_id"], r["status"], r["track_enabled"], r["clip_enabled"])
+                          for r in rows], [("25", "within_limits", True, False),
+                                           ("50", "short", False, True)])
+        project.SetCurrentTimeline.assert_not_called()
+
+    def test_unavailable_timeline_cannot_pass_as_complete(self):
+        project = Mock()
+        project.GetTimelineCount.return_value = 1
+        project.GetTimelineByIndex.return_value = None
+        with self.assertRaisesRegex(RuntimeError, "timeline 1"):
+            project_inventory(Mock(), project)
 
 
 class TrimTests(unittest.TestCase):
