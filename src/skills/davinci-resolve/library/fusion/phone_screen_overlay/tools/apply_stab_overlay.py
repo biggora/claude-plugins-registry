@@ -26,7 +26,7 @@ import resolve_session as rs  # noqa: E402
 from apply_overlay import export_base, import_overlay, pin_loader_range  # noqa: E402
 import stab_overlay as so  # noqa: E402
 
-snap = rs.snapshot(resolve, project)
+snap = rs.snapshot(resolve, project, include_render=False)
 orig = project.GetCurrentTimeline()
 tls = {project.GetTimelineByIndex(i).GetName(): project.GetTimelineByIndex(i) for i in range(1, project.GetTimelineCount() + 1)}
 src_tl = tls[JOB["source_timeline"]]

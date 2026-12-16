@@ -1,18 +1,19 @@
 """Session helpers: remember and restore the user's Resolve state, clean up test objects, render and verify.
 
-Use inside an external script (ResolvePython, see ext_run.py: `# ext_run: header`) or paste into
-run_script / run_script_unsafe (render_clip needs time.sleep, so run it externally):
+Use inside an external ResolvePython script (see ext_run.py):
 
     exec(open(r"<...>\\tools\\resolve_session.py", encoding="utf-8").read())
-    snap = snapshot(resolve, project)
+    snap = snapshot(resolve, project, include_render=False)
+    created = set()
     try:
-        ...                                    # your work on test timelines named CLAUDE_T_*
+        tl = new_test_timeline(project, unique_name, media, start, end)
+        created.add(tl.GetUniqueId())
+        ...  # save the ID outside the process before any operation that may time out
     finally:
-        print(restore(resolve, project, snap)) # jobs, render preset, timeline, page back as they were
-        print(cleanup_tests(project))          # delete CLAUDE_T_* timelines
-
-Nothing here deletes anything that is not a render job created after the snapshot or a timeline whose
-name starts with a test prefix.
+        result = restore(resolve, project, snap)
+        print(result)
+        if created and result.get("timeline"):
+            print(cleanup_tests(project, created_ids=created))
 """
 import json
 import os
@@ -26,33 +27,43 @@ def _timelines(project):
     return [project.GetTimelineByIndex(i) for i in range(1, project.GetTimelineCount() + 1)]
 
 
-def snapshot(resolve, project):
-    """State to come back to: project, timeline, page, render queue, render format."""
+def snapshot(resolve, project, *, include_render=True):
+    """Capture navigation before any render queries that could switch Resolve to Deliver."""
     tl = project.GetCurrentTimeline()
-    return {
+    snap = {
         "project": project.GetName(),
+        "project_id": project.GetUniqueId(),
         "timeline_id": tl.GetUniqueId() if tl else None,
         "timeline_name": tl.GetName() if tl else None,
+        "timecode": tl.GetCurrentTimecode() if tl else None,
         "page": resolve.GetCurrentPage(),
-        "job_ids": [j["JobId"] for j in project.GetRenderJobList()],
-        "render_format": project.GetCurrentRenderFormatAndCodec(),
-        "render_mode": project.GetCurrentRenderMode(),
     }
+    if include_render:
+        snap.update(job_ids=[j["JobId"] for j in project.GetRenderJobList()],
+                    render_format=project.GetCurrentRenderFormatAndCodec(),
+                    render_mode=project.GetCurrentRenderMode())
+    return snap
 
 
-def restore(resolve, project, snap, render_preset="STOCK"):
-    """Undo what a test left behind. Returns a report; never raises on the individual steps."""
+def restore(resolve, project, snap, render_preset=None):
+    """Restore navigation and, if supplied, a known previous preset. Never edit the job queue."""
     report = {}
-    if project.GetName() != snap["project"]:
-        report["warning"] = "project changed: %s -> %s; restore skipped" % (snap["project"], project.GetName())
-        return report
-    mine = [j["JobId"] for j in project.GetRenderJobList() if j["JobId"] not in snap["job_ids"]]
-    report["jobs_deleted"] = {jid[:8]: bool(project.DeleteRenderJob(jid)) for jid in mine}
+    current = resolve.GetProjectManager().GetCurrentProject()
+    project_id = snap.get("project_id")
+    if not current or not project_id or current.GetUniqueId() != project_id or project.GetUniqueId() != project_id:
+        return {"warning": "Original project is not active or snapshot lacks its ID"}
+    tl = project.GetTimelineFromUniqueId(snap["timeline_id"]) if snap["timeline_id"] else None
+    if snap["timeline_id"] and not tl:
+        return {"warning": "Original timeline is missing"}
+    if tl:
+        if not project.SetCurrentTimeline(tl):
+            return {"warning": "Could not select original timeline"}
+        active = project.GetCurrentTimeline()
+        if not active or active.GetUniqueId() != snap["timeline_id"]:
+            return {"warning": "Timeline selection changed"}
+        report["timeline"] = True
     if render_preset:
         report["render_preset"] = bool(project.LoadRenderPreset(render_preset))
-    for t in _timelines(project):
-        if t.GetUniqueId() == snap["timeline_id"]:
-            report["timeline"] = bool(project.SetCurrentTimeline(t))
     if snap["page"]:
         report["page"] = bool(resolve.OpenPage(snap["page"]))
         try:  # the page switch can finish a moment after the call returns (needs time; external scripts only)
@@ -63,18 +74,29 @@ def restore(resolve, project, snap, render_preset="STOCK"):
                 time.sleep(0.5)
         except ImportError:
             pass
-    report["page_now"] = resolve.GetCurrentPage()  # None means a modal dialog is open: run dialog_watchdog -Once
+    if tl and snap.get("timecode"):
+        if tl.GetCurrentTimecode() != snap["timecode"]:
+            tl.SetCurrentTimecode(snap["timecode"])
+        report["timecode"] = tl.GetCurrentTimecode() == snap["timecode"]
+    report["page_now"] = resolve.GetCurrentPage()
     return report
 
 
-def cleanup_tests(project, prefixes=TEST_PREFIXES):
-    """Delete timelines whose name starts with a test prefix (never the current one)."""
+def cleanup_tests(project, *, created_ids):
+    """Delete only the recorded test timelines and report anything still present."""
+    ids = set(created_ids)
+    if not all(isinstance(uid, str) and uid for uid in ids):
+        raise ValueError("Missing test timeline ID")
     cur = project.GetCurrentTimeline()
-    doomed = [t for t in _timelines(project) if t.GetName().startswith(prefixes)
-              and not (cur and t.GetUniqueId() == cur.GetUniqueId())]
-    names = [t.GetName() for t in doomed]
-    ok = project.GetMediaPool().DeleteTimelines(doomed) if doomed else True
-    return {"deleted": names, "ok": bool(ok)}
+    current_id = cur.GetUniqueId() if cur else None
+    doomed = [t for t in _timelines(project) if current_id and t.GetUniqueId() in ids
+              and t.GetUniqueId() != current_id and t.GetName().startswith(TEST_PREFIXES)]
+    names = {t.GetUniqueId(): t.GetName() for t in doomed}
+    if doomed:
+        project.GetMediaPool().DeleteTimelines(doomed)
+    remaining = ids.intersection(t.GetUniqueId() for t in _timelines(project))
+    return {"deleted": [name for uid, name in names.items() if uid not in remaining],
+            "remaining_ids": sorted(remaining), "ok": not remaining}
 
 
 def new_test_timeline(project, name, media_pool_item, start_frame, end_frame):

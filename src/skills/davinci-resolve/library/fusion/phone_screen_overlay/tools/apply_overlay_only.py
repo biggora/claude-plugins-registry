@@ -21,7 +21,7 @@ import overlay_only as oo  # noqa: E402
 import stab_overlay as so  # noqa: E402
 
 CL = {c["name"]: c for c in JOB["clips"]}  # per-clip overrides: apply_mode, alpha_gain, motion_blur, shutter
-snap = rs.snapshot(resolve, project)
+snap = rs.snapshot(resolve, project, include_render=False)
 orig = project.GetCurrentTimeline()
 tls = {project.GetTimelineByIndex(i).GetName(): project.GetTimelineByIndex(i) for i in range(1, project.GetTimelineCount() + 1)}
 src_tl = tls[JOB["source_timeline"]]
