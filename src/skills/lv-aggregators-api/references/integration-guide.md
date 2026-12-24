@@ -24,9 +24,18 @@ Key field mappings between platforms:
 
 ```
 brand       -> <brand> (Salidzini)  |  <manufacturer> (KurPirkt)
-delivery    -> <delivery_latvija>   |  <delivery_cost_riga>
+LV minimum  -> <delivery_latvija>   |  —
+Riga cost   -> —                    |  <delivery_cost_riga>
 category    -> "A >> B >> C"        |  "A > B > C"
 ```
+
+Keep the two delivery amounts separate. [Salidzini](https://www.salidzini.lv/shops_info.php) asks for the lowest delivery cost in Latvia. [KurPirkt](https://www.kurpirkt.lv/veikaliem.php) asks for delivery to Riga. The examples below use `deliveryLatvia` and `deliveryRiga` in JavaScript, or `delivery_latvia` and `delivery_riga` in PHP and Python. If your store charges a flat rate, set both fields explicitly.
+
+| Test case | Expected `delivery_latvija` | Expected `delivery_cost_riga` |
+| --- | --- | --- |
+| Lowest rate €1.90, Riga €2.25 | 1.90 | 2.25 |
+| Free delivery, Riga rate unknown | 0 | empty |
+| Neither rate supplied | empty | empty |
 
 ## Node.js Implementation
 
@@ -41,20 +50,22 @@ const PLATFORM_CONFIG = {
   salidzini: {
     brandTag: 'brand',
     deliveryTag: 'delivery_latvija',
+    deliveryKey: 'deliveryLatvia',
     categorySeparator: ' &gt;&gt; ',
     extraFields: (product) => `
     <model>${escapeXml(product.model || '')}</model>
     <color>${escapeXml(product.color || '')}</color>
     <mpn>${escapeXml(product.mpn || '')}</mpn>
     <ean>${escapeXml(product.ean || '')}</ean>
-    <delivery_days_latvija>${product.deliveryDays || ''}</delivery_days_latvija>
-    <delivery_days_shop>${product.pickupDays || ''}</delivery_days_shop>
+    <delivery_days_latvija>${product.deliveryDays ?? ''}</delivery_days_latvija>
+    <delivery_days_shop>${product.pickupDays ?? ''}</delivery_days_shop>
     <service_fee>${product.serviceFee || ''}</service_fee>
     <adult>${product.isAdult ? 'yes' : 'no'}</adult>`,
   },
   kurpirkt: {
     brandTag: 'manufacturer',
     deliveryTag: 'delivery_cost_riga',
+    deliveryKey: 'deliveryRiga',
     categorySeparator: ' &gt; ',
     extraFields: () => '',
   },
@@ -83,7 +94,7 @@ function generateItem(product, platform) {
     <category_full>${categoryPath}</category_full>
     <category_link>${escapeXml(product.categoryUrl || '')}</category_link>
     <in_stock>${product.stock ?? ''}</in_stock>
-    <${config.deliveryTag}>${product.deliveryCost ?? ''}</${config.deliveryTag}>
+    <${config.deliveryTag}>${product[config.deliveryKey] ?? ''}</${config.deliveryTag}>
     <used>${product.isUsed ? '1' : ''}</used>${config.extraFields(product)}
   </item>`;
 }
@@ -177,7 +188,8 @@ foreach ($products as $product) {
 
     // Platform-specific delivery tag
     $deliveryTag = $platform === 'kurpirkt' ? 'delivery_cost_riga' : 'delivery_latvija';
-    $xml->writeElement($deliveryTag, $product['delivery_cost'] ?? '');
+    $deliveryKey = $platform === 'kurpirkt' ? 'delivery_riga' : 'delivery_latvia';
+    $xml->writeElement($deliveryTag, $product[$deliveryKey] ?? '');
 
     $xml->writeElement('used', $product['is_used'] ? '1' : '');
 
@@ -209,11 +221,13 @@ PLATFORM_CONFIG = {
     'salidzini': {
         'brand_tag': 'brand',
         'delivery_tag': 'delivery_latvija',
+        'delivery_key': 'delivery_latvia',
         'category_sep': ' >> ',
     },
     'kurpirkt': {
         'brand_tag': 'manufacturer',
         'delivery_tag': 'delivery_cost_riga',
+        'delivery_key': 'delivery_riga',
         'category_sep': ' > ',
     },
 }
@@ -237,7 +251,8 @@ def generate_feed(products: list[dict], platform: str, output_path: str):
         ET.SubElement(item, 'category_link').text = product.get('category_url', '')
 
         ET.SubElement(item, 'in_stock').text = str(product.get('stock', ''))
-        ET.SubElement(item, config['delivery_tag']).text = str(product.get('delivery_cost', ''))
+        delivery = product.get(config['delivery_key'])
+        ET.SubElement(item, config['delivery_tag']).text = '' if delivery is None else str(delivery)
         ET.SubElement(item, 'used').text = '1' if product.get('is_used') else ''
 
         # Salidzini-specific fields
